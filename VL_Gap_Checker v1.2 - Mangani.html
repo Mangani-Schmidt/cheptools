@@ -1,0 +1,810 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>VL Gap Checker</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+<style>
+  :root{
+    --ink:#16241f;
+    --paper:#f6f4ee;
+    --panel:#ffffff;
+    --line:#d9d3c4;
+    --teal:#1f4c46;
+    --teal-dim:#3c6a63;
+    --gold:#b8873a;
+    --rust:#a8442f;
+    --rust-bg:#fbeae6;
+    --amber:#8a6a17;
+    --amber-bg:#faf1dc;
+    --green:#2c6e3f;
+    --green-bg:#e8f2e9;
+    --slate-bg:#eceae3;
+    --mono: "SFMono-Regular", Consolas, "Liberation Mono", Menlo, monospace;
+    --sans: -apple-system, BlinkMacSystemFont, "Segoe UI", Helvetica, Arial, sans-serif;
+  }
+  *{box-sizing:border-box;}
+  body{
+    margin:0;
+    background:var(--paper);
+    color:var(--ink);
+    font-family:var(--sans);
+    line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  .wrap{max-width:1180px;margin:0 auto;padding:32px 22px 80px;}
+
+  header.top{
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-end;
+    gap:24px;
+    border-bottom:2px solid var(--ink);
+    padding-bottom:18px;
+    margin-bottom:28px;
+    flex-wrap:wrap;
+  }
+  header.top h1{
+    font-size:26px;
+    margin:0 0 6px;
+    letter-spacing:-0.01em;
+    font-weight:700;
+  }
+  header.top p{
+    margin:0;
+    max-width:560px;
+    color:var(--teal-dim);
+    font-size:14px;
+  }
+  .badge{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--teal);
+    border:1px solid var(--teal);
+    padding:4px 9px;
+    border-radius:2px;
+    white-space:nowrap;
+  }
+
+  .step-label{
+    font-family:var(--mono);
+    font-size:11px;
+    color:var(--gold);
+    margin:0 0 6px;
+  }
+
+  .grid-2{
+    display:grid;
+    grid-template-columns:1fr 1fr;
+    gap:18px;
+    margin-bottom:18px;
+  }
+  @media (max-width:760px){ .grid-2{grid-template-columns:1fr;} }
+
+  .drop{
+    background:var(--panel);
+    border:1.5px dashed var(--line);
+    border-radius:6px;
+    padding:22px;
+    text-align:center;
+    cursor:pointer;
+    transition:border-color .15s, background .15s;
+    position:relative;
+  }
+  .drop:hover, .drop.drag{
+    border-color:var(--teal);
+    background:#fbfaf6;
+  }
+  .drop.filled{
+    border-style:solid;
+    border-color:var(--green);
+    background:var(--green-bg);
+  }
+  .drop h3{
+    margin:0 0 4px;
+    font-size:14px;
+    text-transform:uppercase;
+    letter-spacing:.04em;
+    color:var(--ink);
+  }
+  .drop .hint{font-size:12.5px;color:#6b6558;}
+  .drop .filename{
+    font-family:var(--mono);
+    font-size:12.5px;
+    color:var(--teal);
+    margin-top:8px;
+    word-break:break-all;
+  }
+  .drop input[type=file]{display:none;}
+  .drop .icon{font-size:22px;margin-bottom:6px;display:block;}
+
+  .config-row{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:16px 18px;
+    display:flex;
+    align-items:center;
+    gap:16px;
+    flex-wrap:wrap;
+    margin-bottom:18px;
+  }
+  .config-row label{font-size:13px;font-weight:600;}
+  .config-row input[type=date]{
+    font-family:var(--mono);
+    font-size:13px;
+    padding:6px 8px;
+    border:1px solid var(--line);
+    border-radius:4px;
+    background:#fff;
+  }
+  .config-row .note{font-size:12px;color:#6b6558;flex:1;min-width:220px;}
+
+  button.primary{
+    background:var(--teal);
+    color:#fff;
+    border:none;
+    padding:11px 22px;
+    font-size:14px;
+    font-weight:600;
+    border-radius:4px;
+    cursor:pointer;
+    transition:background .15s;
+  }
+  button.primary:hover:not(:disabled){background:#163934;}
+  button.primary:disabled{background:#b7b2a4;cursor:not-allowed;}
+
+  button.ghost{
+    background:transparent;
+    border:1px solid var(--teal);
+    color:var(--teal);
+    padding:8px 14px;
+    font-size:13px;
+    font-weight:600;
+    border-radius:4px;
+    cursor:pointer;
+  }
+  button.ghost:hover{background:#eef3f1;}
+
+  .run-row{display:flex;align-items:center;gap:14px;margin-bottom:8px;}
+  #status-msg{font-size:13px;color:var(--rust);}
+  #status-msg.ok{color:var(--green);}
+
+  section#results{display:none;margin-top:36px;}
+  .divider{border-top:2px solid var(--ink);padding-top:22px;margin-top:6px;}
+
+  .facility-strip{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--teal-dim);
+    margin-bottom:18px;
+  }
+
+  .tiles{
+    display:grid;
+    grid-template-columns:repeat(4,1fr);
+    gap:12px;
+    margin-bottom:22px;
+  }
+  @media (max-width:760px){ .tiles{grid-template-columns:1fr 1fr;} }
+  .tile{
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:14px 16px;
+    background:var(--panel);
+    cursor:pointer;
+    transition:box-shadow .15s, border-color .15s;
+  }
+  .tile:hover{box-shadow:0 2px 8px rgba(0,0,0,.06);}
+  .tile.active{border-color:var(--ink);box-shadow:0 2px 10px rgba(0,0,0,.08);}
+  .tile .num{font-size:26px;font-weight:700;font-family:var(--mono);line-height:1;}
+  .tile .lbl{font-size:12px;margin-top:6px;color:#4a463c;}
+  .tile.t-all .num{color:var(--ink);}
+  .tile.t-issue .num{color:var(--rust);}
+  .tile.t-gap .num{color:var(--amber);}
+  .tile.t-missing .num{color:var(--teal);}
+
+  .toolbar{
+    display:flex;
+    justify-content:space-between;
+    align-items:center;
+    gap:12px;
+    flex-wrap:wrap;
+    margin-bottom:12px;
+  }
+  .toolbar input[type=search]{
+    padding:8px 10px;
+    border:1px solid var(--line);
+    border-radius:4px;
+    font-size:13px;
+    width:240px;
+    background:#fff;
+  }
+  .toolbar .filter-tag{
+    font-family:var(--mono);
+    font-size:12px;
+    color:var(--teal-dim);
+  }
+
+  table{
+    width:100%;
+    border-collapse:collapse;
+    font-size:12.5px;
+    background:var(--panel);
+    border:1px solid var(--line);
+  }
+  thead th{
+    text-align:left;
+    background:var(--ink);
+    color:#fff;
+    padding:9px 10px;
+    font-weight:600;
+    font-size:11.5px;
+    text-transform:uppercase;
+    letter-spacing:.03em;
+    position:sticky;
+    top:0;
+  }
+  tbody td{
+    padding:8px 10px;
+    border-bottom:1px solid var(--line);
+    vertical-align:top;
+  }
+  tbody tr:hover{background:#faf9f4;}
+  .name-cell{font-weight:600;}
+  .mono{font-family:var(--mono);font-size:11.5px;color:#514c40;}
+
+  .pill{
+    display:inline-block;
+    padding:3px 9px;
+    border-radius:20px;
+    font-size:11px;
+    font-weight:600;
+    white-space:nowrap;
+  }
+  .pill.issue{background:var(--rust-bg);color:var(--rust);}
+  .pill.gap{background:var(--amber-bg);color:var(--amber);}
+  .pill.missing{background:var(--slate-bg);color:#4a463c;}
+  .pill.ok{background:var(--green-bg);color:var(--green);}
+
+  .table-wrap{max-height:640px;overflow:auto;border-radius:6px;}
+
+  .empty-note{
+    padding:40px 20px;
+    text-align:center;
+    color:#6b6558;
+    font-size:13.5px;
+  }
+
+  footer{
+    margin-top:50px;
+    padding-top:16px;
+    border-top:1px solid var(--line);
+    font-size:11.5px;
+    color:#8a8474;
+  }
+
+  .logic-box{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:6px;
+    padding:16px 18px;
+    margin-bottom:24px;
+    font-size:12.5px;
+    color:#4a463c;
+  }
+  .logic-box strong{color:var(--ink);}
+  .logic-box code{
+    font-family:var(--mono);
+    background:var(--slate-bg);
+    padding:1px 5px;
+    border-radius:3px;
+    font-size:11.5px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="top">
+    <div>
+      <h1>VL Gap Checker</h1>
+      <p>Cross-checks the QAQI report against the ART Register to separate real viral-load gaps from results that already exist but haven&rsquo;t been captured in QAQI.</p>
+    </div>
+    <span class="badge">Runs entirely in your browser &mdash; no data uploaded anywhere</span>
+  </header>
+
+  <p class="step-label">STEP 1 &mdash; UPLOAD THIS MONTH'S FILES</p>
+  <div class="grid-2">
+    <div class="drop" id="drop-qaqi">
+      <input type="file" id="file-qaqi" accept=".xlsx,.xls">
+      <span class="icon">&#128203;</span>
+      <h3>QAQI Report</h3>
+      <div class="hint">Click or drop the QAQI .xlsx file</div>
+      <div class="filename" id="fname-qaqi"></div>
+    </div>
+    <div class="drop" id="drop-art">
+      <input type="file" id="file-art" accept=".xlsx,.xls">
+      <span class="icon">&#128203;</span>
+      <h3>ART Register</h3>
+      <div class="hint">Click or drop the ART Register .xlsx file</div>
+      <div class="filename" id="fname-art"></div>
+    </div>
+  </div>
+
+  <div class="config-row">
+    <label for="asof">Viral load valid as of</label>
+    <input type="date" id="asof">
+    <span class="note">A viral load counts as valid if its date on the ART Register falls within 12 months before this date. Defaults to today &mdash; change it if you're reconciling a past month.</span>
+  </div>
+
+  <div class="run-row">
+    <button class="primary" id="run-btn" disabled>Run check</button>
+    <span id="status-msg"></span>
+  </div>
+
+  <div class="logic-box">
+    <strong>Flag logic.</strong> A client is flagged from QAQI when <code>TX_CURR = YES</code>, <code>TX_PVLS_ELIGIBLE = YES</code>, and <code>TX_PVLS_DENOMINATOR</code> is blank. Each flagged client is then matched to the ART Register by <code>NUPN</code> (falling back to full name only when a NUPN is missing on either side), checking <code>Is on TxCURR</code> and <code>Most Recent Viral Load Date</code>. A VL date counts as valid for 12 months &mdash; except for clients marked <code>Pregnant = Yes</code> or <code>BreastFeeding = Yes</code> on the ART Register, where only a VL from the last 3 months counts. If a valid VL date is sitting on the Register, it's a capture gap in QAQI &mdash; not a real missing test. If there's no valid date on the Register either, it's a confirmed testing gap.
+  </div>
+
+  <section id="results">
+    <div class="divider">
+      <div class="facility-strip" id="facility-strip"></div>
+
+      <div class="tiles">
+        <div class="tile t-all active" data-filter="all">
+          <div class="num" id="tile-all">0</div>
+          <div class="lbl">Flagged in QAQI (eligible, no VL result)</div>
+        </div>
+        <div class="tile t-issue" data-filter="issue">
+          <div class="num" id="tile-issue">0</div>
+          <div class="lbl">Valid VL on ART Register &mdash; QAQI capture gap</div>
+        </div>
+        <div class="tile t-gap" data-filter="gap">
+          <div class="num" id="tile-gap">0</div>
+          <div class="lbl">Confirmed testing gap &mdash; needs a VL sample</div>
+        </div>
+        <div class="tile t-missing" data-filter="missing">
+          <div class="num" id="tile-missing">0</div>
+          <div class="lbl">Not found on ART Register &mdash; verify manually</div>
+        </div>
+      </div>
+
+      <div class="toolbar">
+        <input type="search" id="search-box" placeholder="Search by name, NUPN or ART number&hellip;">
+        <div style="display:flex;gap:10px;align-items:center;">
+          <span class="filter-tag" id="filter-tag">Showing: all flagged clients</span>
+          <button class="ghost" id="export-btn">Export to Excel</button>
+        </div>
+      </div>
+
+      <div class="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th>Full name</th>
+              <th>NUPN</th>
+              <th>ART No / SM No</th>
+              <th>Status</th>
+              <th>ART Reg. &mdash; Is on TxCURR</th>
+              <th>Preg / BF</th>
+              <th>ART Reg. &mdash; Most recent VL date</th>
+              <th>VL result</th>
+              <th>VL age</th>
+              <th>Matched by</th>
+              <th>Notes</th>
+            </tr>
+          </thead>
+          <tbody id="results-body"></tbody>
+        </table>
+      </div>
+      <div class="empty-note" id="empty-note" style="display:none;">No records match this filter.</div>
+    </div>
+  </section>
+
+  <footer>
+    Column mapping is detected automatically from each file's header row, so this tool can be reused every month without changes &mdash; just upload the new QAQI and ART Register exports. Matching is done on NUPN, falling back to normalized full name (First Name + Surname on the ART Register vs. Full Name on QAQI) only when a NUPN is missing on either side; records that don't match at all are listed under &ldquo;Not found on ART Register&rdquo; for manual review.
+    <br><br>
+    Created by Mwandila Isaac &middot; 0976404701
+  </footer>
+
+</div>
+
+<script>
+(function(){
+  const state = { qaqiAOA:null, artAOA:null, qaqiFile:null, artFile:null, results:[], activeFilter:'all' };
+
+  const asofInput = document.getElementById('asof');
+  const todayStr = new Date().toISOString().slice(0,10);
+  asofInput.value = todayStr;
+
+  // ---------- file loading ----------
+  function setupDrop(dropId, inputId, fnameId, onLoaded){
+    const drop = document.getElementById(dropId);
+    const input = document.getElementById(inputId);
+    const fname = document.getElementById(fnameId);
+
+    drop.addEventListener('click', ()=> input.click());
+    drop.addEventListener('dragover', e=>{ e.preventDefault(); drop.classList.add('drag'); });
+    drop.addEventListener('dragleave', ()=> drop.classList.remove('drag'));
+    drop.addEventListener('drop', e=>{
+      e.preventDefault(); drop.classList.remove('drag');
+      if(e.dataTransfer.files.length) handleFile(e.dataTransfer.files[0]);
+    });
+    input.addEventListener('change', e=>{
+      if(e.target.files.length) handleFile(e.target.files[0]);
+    });
+
+    function handleFile(file){
+      const reader = new FileReader();
+      reader.onload = function(e){
+        try{
+          const data = new Uint8Array(e.target.result);
+          const wb = XLSX.read(data, {type:'array', cellDates:true});
+          const sheet = wb.Sheets[wb.SheetNames[0]];
+          const aoa = XLSX.utils.sheet_to_json(sheet, {header:1, raw:true, defval:''});
+          fname.textContent = file.name;
+          drop.classList.add('filled');
+          onLoaded(aoa, file.name);
+          checkReady();
+        }catch(err){
+          setStatus('Could not read ' + file.name + ': ' + err.message, false);
+        }
+      };
+      reader.readAsArrayBuffer(file);
+    }
+  }
+
+  setupDrop('drop-qaqi','file-qaqi','fname-qaqi', (aoa, name)=>{ state.qaqiAOA = aoa; state.qaqiFile = name; });
+  setupDrop('drop-art','file-art','fname-art', (aoa, name)=>{ state.artAOA = aoa; state.artFile = name; });
+
+  function checkReady(){
+    document.getElementById('run-btn').disabled = !(state.qaqiAOA && state.artAOA);
+    setStatus('', true);
+  }
+
+  function setStatus(msg, ok){
+    const el = document.getElementById('status-msg');
+    el.textContent = msg;
+    el.className = ok ? 'ok' : '';
+  }
+
+  // ---------- helpers ----------
+  function norm(v){
+    return (v===null||v===undefined) ? '' : String(v).trim().replace(/\s+/g,' ');
+  }
+  function normUpper(v){ return norm(v).toUpperCase(); }
+
+  function findHeaderRow(aoa, requiredHeaders){
+    for(let i=0;i<Math.min(aoa.length,30);i++){
+      const rowSet = new Set(aoa[i].map(c=>normUpper(c)));
+      if(requiredHeaders.every(h=>rowSet.has(h))) return i;
+    }
+    return -1;
+  }
+  function colIndex(headerRow, name){
+    return headerRow.findIndex(c=>normUpper(c)===normUpper(name));
+  }
+
+  function parseDate(v){
+    if(!v && v!==0) return null;
+    if(v instanceof Date && !isNaN(v)) return v;
+    const s = String(v).trim();
+    if(!s) return null;
+    // DD/MM/YYYY (optionally with time)
+    let m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/);
+    if(m){
+      const d = parseInt(m[1],10), mo = parseInt(m[2],10), y = parseInt(m[3],10);
+      const dt = new Date(y, mo-1, d);
+      if(!isNaN(dt)) return dt;
+    }
+    // YYYY-MM-DD
+    m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/);
+    if(m){
+      const dt = new Date(parseInt(m[1],10), parseInt(m[2],10)-1, parseInt(m[3],10));
+      if(!isNaN(dt)) return dt;
+    }
+    const fallback = new Date(s);
+    return isNaN(fallback) ? null : fallback;
+  }
+
+  function monthsBetween(a,b){
+    return (b.getFullYear()-a.getFullYear())*12 + (b.getMonth()-a.getMonth()) + (b.getDate()>=a.getDate()?0:-1);
+  }
+  function fmtDate(d){
+    if(!d) return '';
+    const dd = String(d.getDate()).padStart(2,'0');
+    const mm = String(d.getMonth()+1).padStart(2,'0');
+    return dd+'/'+mm+'/'+d.getFullYear();
+  }
+
+  function getFacilityInfo(artAOA){
+    let out = {};
+    for(let i=0;i<Math.min(artAOA.length,10);i++){
+      const row = artAOA[i];
+      const label = norm(row[0]).toLowerCase();
+      if(label==='facility:') out.facility = norm(row[1]);
+      if(label==='district:') out.district = norm(row[1]);
+      if(label==='province:') out.province = norm(row[1]);
+      if(label==='period:') out.period = norm(row[1]);
+    }
+    return out;
+  }
+
+  // ---------- core processing ----------
+  function process(){
+    setStatus('Processing…', true);
+    const asOfDate = asofInput.value ? new Date(asofInput.value) : new Date();
+
+    // --- QAQI ---
+    const qHeaderIdx = findHeaderRow(state.qaqiAOA, ['FULL NAME','TX_CURR','TX_PVLS_ELIGIBLE','TX_PVLS_DENOMINATOR']);
+    if(qHeaderIdx===-1){
+      setStatus('Could not find the expected QAQI columns (FULL NAME, TX_CURR, TX_PVLS_ELIGIBLE, TX_PVLS_DENOMINATOR). Check the file.', false);
+      return;
+    }
+    const qHeader = state.qaqiAOA[qHeaderIdx];
+    const qCol = {
+      nupn: colIndex(qHeader,'NUPN'),
+      artNo: colIndex(qHeader,'ART#/SM#'),
+      fullName: colIndex(qHeader,'FULL NAME'),
+      txCurr: colIndex(qHeader,'TX_CURR'),
+      pvlsEligible: colIndex(qHeader,'TX_PVLS_ELIGIBLE'),
+      pvlsDenom: colIndex(qHeader,'TX_PVLS_DENOMINATOR')
+    };
+
+    const flagged = [];
+    for(let i=qHeaderIdx+1;i<state.qaqiAOA.length;i++){
+      const row = state.qaqiAOA[i];
+      if(!row || row.every(c=>norm(c)==='')) continue;
+      const fullName = norm(row[qCol.fullName]);
+      if(!fullName) continue;
+      const txCurr = normUpper(row[qCol.txCurr]);
+      const eligible = normUpper(row[qCol.pvlsEligible]);
+      const denom = norm(row[qCol.pvlsDenom]);
+      if(txCurr==='YES' && eligible==='YES' && denom===''){
+        flagged.push({
+          fullName,
+          nupn: norm(row[qCol.nupn]),
+          artNo: norm(row[qCol.artNo])
+        });
+      }
+    }
+
+    // --- ART Register ---
+    const aHeaderIdx = findHeaderRow(state.artAOA, ['NUPN','FIRST NAME','SURNAME','PREGNANT','BREASTFEEDING','IS ON TXCURR','MOST RECENT VIRAL LOAD DATE']);
+    if(aHeaderIdx===-1){
+      setStatus('Could not find the expected ART Register columns (NUPN, First Name, Surname, Pregnant, BreastFeeding, Is on TxCURR, Most Recent Viral Load Date). Check the file.', false);
+      return;
+    }
+    const aHeader = state.artAOA[aHeaderIdx];
+    const aCol = {
+      nupn: colIndex(aHeader,'NUPN'),
+      firstName: colIndex(aHeader,'First Name'),
+      surname: colIndex(aHeader,'Surname'),
+      artNo: colIndex(aHeader,'ART No'),
+      pregnant: colIndex(aHeader,'Pregnant'),
+      breastfeeding: colIndex(aHeader,'BreastFeeding'),
+      isOnTxCurr: colIndex(aHeader,'Is on TxCURR'),
+      vlResult: colIndex(aHeader,'Most Recent Viral Load Result'),
+      vlDate: colIndex(aHeader,'Most Recent Viral Load Date')
+    };
+
+    const artByNupn = new Map();
+    const artByName = new Map();
+    for(let i=aHeaderIdx+1;i<state.artAOA.length;i++){
+      const row = state.artAOA[i];
+      if(!row || row.every(c=>norm(c)==='')) continue;
+      const nupn = normUpper(row[aCol.nupn]);
+      const first = norm(row[aCol.firstName]);
+      const sur = norm(row[aCol.surname]);
+      if(!nupn && !first && !sur) continue;
+      const pregnant = normUpper(row[aCol.pregnant])==='YES';
+      const breastfeeding = normUpper(row[aCol.breastfeeding])==='YES';
+      const rec = {
+        isOnTxCurr: normUpper(row[aCol.isOnTxCurr]),
+        vlResult: norm(row[aCol.vlResult]),
+        vlDate: parseDate(row[aCol.vlDate]),
+        pregnant,
+        breastfeeding,
+        pbf: pregnant || breastfeeding
+      };
+      if(nupn){
+        if(!artByNupn.has(nupn)) artByNupn.set(nupn, []);
+        artByNupn.get(nupn).push(rec);
+      }
+      if(first || sur){
+        const nameKey = normUpper(first+' '+sur);
+        if(!artByName.has(nameKey)) artByName.set(nameKey, []);
+        artByName.get(nameKey).push(rec);
+      }
+    }
+
+    // --- match & classify ---
+    const results = flagged.map(f=>{
+      const nupnKey = normUpper(f.nupn);
+      let matches = null, matchMethod = '';
+      if(nupnKey && artByNupn.has(nupnKey)){
+        matches = artByNupn.get(nupnKey);
+        matchMethod = 'nupn';
+      } else if(f.fullName && artByName.has(normUpper(f.fullName))){
+        matches = artByName.get(normUpper(f.fullName));
+        matchMethod = 'name';
+      }
+
+      let status, isOnTxCurr='', vlDate=null, vlResult='', notes='', pbf=false;
+
+      if(!matches || matches.length===0){
+        status = 'missing';
+        notes = nupnKey ? 'No matching NUPN or name found on ART Register.' : 'No NUPN on QAQI and no matching name found on ART Register.';
+      } else {
+        let best = null;
+        matches.forEach(m=>{
+          if(m.vlDate && (!best || !best.vlDate || m.vlDate>best.vlDate)) best = m;
+        });
+        if(!best) best = matches[0];
+        isOnTxCurr = best.isOnTxCurr;
+        vlDate = best.vlDate;
+        vlResult = best.vlResult;
+        pbf = best.pbf;
+
+        if(matchMethod==='name') notes = 'Matched by name — NUPN missing or not found on one side, verify identity.';
+        if(matches.length>1) notes = (notes?notes+' ':'') + matches.length + ' matching records on ART Register — verify identity.';
+
+        const validMonths = pbf ? 3 : 12;
+        if(vlDate){
+          const monthsAgo = monthsBetween(vlDate, asOfDate);
+          if(monthsAgo>=0 && monthsAgo<validMonths){
+            status = 'issue';
+          } else {
+            status = 'gap';
+            notes = (notes?notes+' ':'') + 'Last VL date is older than '+validMonths+' months'+(pbf?' (pregnant/breastfeeding — 3-month window applies).':'.');
+          }
+        } else {
+          status = 'gap';
+        }
+
+        if(pbf) notes = (notes?notes+' ':'') + (best.pregnant&&best.breastfeeding?'Pregnant & breastfeeding':best.pregnant?'Pregnant':'Breastfeeding') + ' — 3-month VL validity window applied.';
+
+        if(isOnTxCurr && isOnTxCurr!=='YES'){
+          notes = (notes?notes+' ':'') + 'ART Register shows Is on TxCURR = ' + isOnTxCurr + '.';
+        }
+      }
+
+      return {
+        fullName: f.fullName,
+        nupn: f.nupn,
+        artNo: f.artNo,
+        status,
+        matchMethod,
+        isOnTxCurr,
+        vlDate,
+        vlResult,
+        pbf,
+        notes
+      };
+    });
+
+    results.sort((a,b)=> a.fullName.localeCompare(b.fullName));
+    state.results = results;
+    state.asOfDate = asOfDate;
+
+    renderFacility(getFacilityInfo(state.artAOA));
+    renderTiles(results);
+    renderTable(results, 'all');
+    document.getElementById('results').style.display = 'block';
+    setStatus('Done — ' + flagged.length + ' client(s) flagged from QAQI.', true);
+    document.getElementById('results').scrollIntoView({behavior:'smooth', block:'start'});
+  }
+
+  function renderFacility(info){
+    const parts = [];
+    if(info.facility) parts.push('Facility: ' + info.facility);
+    if(info.district) parts.push('District: ' + info.district);
+    if(info.province) parts.push('Province: ' + info.province);
+    if(info.period) parts.push('ART Register period: ' + info.period);
+    parts.push('VL validity checked as of ' + fmtDate(state.asOfDate));
+    document.getElementById('facility-strip').textContent = parts.join('   ·   ');
+  }
+
+  function renderTiles(results){
+    const counts = {all:results.length, issue:0, gap:0, missing:0};
+    results.forEach(r=>{ counts[r.status] = (counts[r.status]||0)+1; });
+    document.getElementById('tile-all').textContent = counts.all;
+    document.getElementById('tile-issue').textContent = counts.issue;
+    document.getElementById('tile-gap').textContent = counts.gap;
+    document.getElementById('tile-missing').textContent = counts.missing;
+  }
+
+  const statusMeta = {
+    issue: {pill:'issue', label:'VL on register — capture gap'},
+    gap: {pill:'gap', label:'Confirmed testing gap'},
+    missing: {pill:'missing', label:'Not found on register'}
+  };
+
+  function renderTable(results, filter, searchTerm){
+    const tbody = document.getElementById('results-body');
+    tbody.innerHTML = '';
+    let rows = results;
+    if(filter && filter!=='all') rows = rows.filter(r=>r.status===filter);
+    if(searchTerm){
+      const t = searchTerm.toLowerCase();
+      rows = rows.filter(r =>
+        r.fullName.toLowerCase().includes(t) ||
+        r.nupn.toLowerCase().includes(t) ||
+        r.artNo.toLowerCase().includes(t)
+      );
+    }
+    document.getElementById('empty-note').style.display = rows.length ? 'none' : 'block';
+
+    const frag = document.createDocumentFragment();
+    rows.forEach(r=>{
+      const tr = document.createElement('tr');
+      const meta = statusMeta[r.status] || {pill:'missing', label:r.status};
+      const monthsAgo = r.vlDate ? monthsBetween(r.vlDate, state.asOfDate) : null;
+      const ageStr = r.vlDate ? (monthsAgo<0 ? 'future-dated' : monthsAgo + ' mo ago') : '—';
+      tr.innerHTML =
+        '<td class="name-cell">'+escapeHtml(r.fullName)+'</td>'+
+        '<td class="mono">'+escapeHtml(r.nupn)+'</td>'+
+        '<td class="mono">'+escapeHtml(r.artNo)+'</td>'+
+        '<td><span class="pill '+meta.pill+'">'+meta.label+'</span></td>'+
+        '<td>'+escapeHtml(r.isOnTxCurr||'—')+'</td>'+
+        '<td>'+(r.pbf?'<span class="pill gap" style="background:var(--amber-bg);color:var(--amber);">3-mo window</span>':'—')+'</td>'+
+        '<td class="mono">'+(r.vlDate?fmtDate(r.vlDate):'—')+'</td>'+
+        '<td>'+escapeHtml(r.vlResult||'—')+'</td>'+
+        '<td class="mono">'+ageStr+'</td>'+
+        '<td>'+(r.matchMethod==='nupn'?'NUPN':r.matchMethod==='name'?'Name (fallback)':'&mdash;')+'</td>'+
+        '<td>'+escapeHtml(r.notes||'')+'</td>';
+      frag.appendChild(tr);
+    });
+    tbody.appendChild(frag);
+  }
+
+  function escapeHtml(s){
+    return String(s).replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+  }
+
+  // ---------- interactions ----------
+  document.getElementById('run-btn').addEventListener('click', process);
+
+  document.querySelectorAll('.tile').forEach(tile=>{
+    tile.addEventListener('click', ()=>{
+      document.querySelectorAll('.tile').forEach(t=>t.classList.remove('active'));
+      tile.classList.add('active');
+      state.activeFilter = tile.dataset.filter;
+      const label = {all:'all flagged clients', issue:'capture gaps (VL exists on register)', gap:'confirmed testing gaps', missing:'not found on register'}[state.activeFilter];
+      document.getElementById('filter-tag').textContent = 'Showing: ' + label;
+      renderTable(state.results, state.activeFilter, document.getElementById('search-box').value);
+    });
+  });
+
+  document.getElementById('search-box').addEventListener('input', e=>{
+    renderTable(state.results, state.activeFilter, e.target.value);
+  });
+
+  document.getElementById('export-btn').addEventListener('click', ()=>{
+    if(!state.results.length){ return; }
+    const rows = state.results.map(r=>({
+      'Full Name': r.fullName,
+      'NUPN': r.nupn,
+      'ART No / SM No': r.artNo,
+      'Status': (statusMeta[r.status]||{}).label || r.status,
+      'ART Register - Is on TxCURR': r.isOnTxCurr,
+      'Pregnant/Breastfeeding (3-mo window)': r.pbf ? 'Yes' : 'No',
+      'ART Register - Most Recent VL Date': r.vlDate ? fmtDate(r.vlDate) : '',
+      'ART Register - VL Result': r.vlResult,
+      'Matched By': r.matchMethod==='nupn' ? 'NUPN' : r.matchMethod==='name' ? 'Name (fallback)' : '',
+      'Notes': r.notes
+    }));
+    const ws = XLSX.utils.json_to_sheet(rows);
+    ws['!cols'] = [{wch:26},{wch:22},{wch:20},{wch:26},{wch:20},{wch:24},{wch:22},{wch:14},{wch:16},{wch:40}];
+    const wb = XLSX.utils.book_new();
+    XLSX.utils.book_append_sheet(wb, ws, 'VL Gap Check');
+    const dateStr = new Date().toISOString().slice(0,10);
+    XLSX.writeFile(wb, 'VL_Gap_Check_'+dateStr+'.xlsx');
+  });
+
+})();
+</script>
+</body>
+</html>
